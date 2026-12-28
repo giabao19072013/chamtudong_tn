@@ -1,0 +1,400 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalList(data, field, maxLen) {
+      return !(field in data) || (data[field] is list && data[field].size() <= maxLen);
+    }
+
+    function isOptionalMap(data, field) {
+      return !(field in data) || (data[field] is map);
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'schoolName', 'department', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'schoolName', 'department', 'role', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isBoundedString(data.displayName, 1, 120)
+        && isBoundedString(data.email, 3, 180)
+        && isBoundedString(data.schoolName, 0, 180)
+        && isBoundedString(data.department, 0, 120)
+        && data.role == 'teacher'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassRoom(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'grade', 'schoolYear', 'studentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'grade', 'schoolYear', 'studentCount', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.name, 1, 60)
+        && isBoundedString(data.grade, 1, 20)
+        && isBoundedString(data.schoolYear, 1, 30)
+        && data.studentCount is number && data.studentCount >= 0 && data.studentCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'sbd', 'fullName', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'studentCode', 'orderIndex', 'sbd', 'fullName', 'dateOfBirth', 'room', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isOptionalBoundedString(data, 'studentCode', 30)
+        && (!('orderIndex' in data) || (data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 2000))
+        && isBoundedString(data.sbd, 1, 12) && data.sbd.matches('^[0-9]+$')
+        && isBoundedString(data.fullName, 1, 120)
+        && isOptionalBoundedString(data, 'dateOfBirth', 20)
+        && isOptionalBoundedString(data, 'room', 30)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'subject', 'grade', 'durationMinutes', 'variantCount', 'status', 'mcCount', 'tfCount', 'saCount', 'totalPoints', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'subject', 'grade', 'durationMinutes', 'schoolName', 'department', 'academicYear', 'examCodeLabel', 'variantCount', 'classId', 'status', 'mcCount', 'tfCount', 'saCount', 'mcPoint', 'tfPoint', 'saPoint', 'totalPoints', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.title, 1, 180)
+        && isBoundedString(data.subject, 0, 80)
+        && isBoundedString(data.grade, 1, 20)
+        && data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 300
+        && isOptionalBoundedString(data, 'schoolName', 180)
+        && isOptionalBoundedString(data, 'department', 180)
+        && isOptionalBoundedString(data, 'academicYear', 40)
+        && isOptionalBoundedString(data, 'examCodeLabel', 30)
+        && data.variantCount is number && data.variantCount >= 1 && data.variantCount <= 3
+        && isOptionalBoundedString(data, 'classId', 128)
+        && data.status in ['draft', 'ready', 'graded']
+        && data.mcCount is number && data.mcCount >= 0 && data.mcCount <= 120
+        && data.tfCount is number && data.tfCount >= 0 && data.tfCount <= 40
+        && data.saCount is number && data.saCount >= 0 && data.saCount <= 40
+        && (!('mcPoint' in data) || (data.mcPoint is number && data.mcPoint >= 0 && data.mcPoint <= 10))
+        && (!('tfPoint' in data) || (data.tfPoint is number && data.tfPoint >= 0 && data.tfPoint <= 10))
+        && (!('saPoint' in data) || (data.saPoint is number && data.saPoint >= 0 && data.saPoint <= 10))
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'order', 'type', 'difficulty', 'stem', 'points', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'order', 'type', 'difficulty', 'stem', 'options', 'correctOption', 'tfStatements', 'shortAnswer', 'table', 'chart', 'imageUrl', 'explanation', 'points', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && data.order is number && data.order >= 0 && data.order <= 500
+        && data.type in ['mc', 'tf', 'sa']
+        && data.difficulty in ['nhan_biet', 'thong_hieu', 'van_dung']
+        && isBoundedString(data.stem, 1, 8000)
+        && isOptionalList(data, 'options', 6)
+        && isOptionalBoundedString(data, 'correctOption', 4)
+        && isOptionalList(data, 'tfStatements', 6)
+        && isOptionalBoundedString(data, 'shortAnswer', 120)
+        && isOptionalMap(data, 'table')
+        && isOptionalMap(data, 'chart')
+        && isOptionalBoundedString(data, 'imageUrl', 120000)
+        && isOptionalBoundedString(data, 'explanation', 4000)
+        && data.points is number && data.points >= 0 && data.points <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamVariant(data) {
+      return data.keys().hasAll(['variantCode', 'ownerId', 'examId', 'templateId', 'questionOrder', 'optionOrders', 'answerKey', 'createdAt'])
+        && data.keys().hasOnly(['variantCode', 'ownerId', 'examId', 'templateId', 'questionOrder', 'optionOrders', 'answerKey', 'createdAt'])
+        && isValidId(data.variantCode)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.examId)
+        && isBoundedString(data.templateId, 1, 128)
+        && data.questionOrder is list && data.questionOrder.size() <= 200
+        && data.optionOrders is map
+        && data.answerKey is map
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOmrTemplate(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'code', 'name', 'mcCount', 'tfCount', 'saCount', 'paperSize', 'marginMm', 'isSeed', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'code', 'name', 'mcCount', 'tfCount', 'saCount', 'paperSize', 'marginMm', 'isSeed', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.code, 1, 64)
+        && isBoundedString(data.name, 1, 160)
+        && data.mcCount is number && data.mcCount >= 0 && data.mcCount <= 120
+        && data.tfCount is number && data.tfCount >= 0 && data.tfCount <= 40
+        && data.saCount is number && data.saCount >= 0 && data.saCount <= 40
+        && data.paperSize == 'A4'
+        && data.marginMm is number && data.marginMm >= 3 && data.marginMm <= 20
+        && data.isSeed is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'examId', 'variantCode', 'templateId', 'score', 'maxScore', 'correctCount', 'wrongCount', 'blankCount', 'answers', 'manualOverrides', 'scannedAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'examId', 'variantCode', 'templateId', 'classId', 'studentId', 'studentCode', 'studentSbd', 'studentName', 'className', 'score', 'maxScore', 'correctCount', 'wrongCount', 'blankCount', 'answers', 'manualOverrides', 'imageDataUrl', 'scannedAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.examId)
+        && isBoundedString(data.variantCode, 1, 12)
+        && isBoundedString(data.templateId, 1, 128)
+        && isOptionalBoundedString(data, 'classId', 128)
+        && isOptionalBoundedString(data, 'studentId', 128)
+        && isOptionalBoundedString(data, 'studentCode', 30)
+        && isOptionalBoundedString(data, 'studentSbd', 12)
+        && isOptionalBoundedString(data, 'studentName', 120)
+        && isOptionalBoundedString(data, 'className', 60)
+        && data.score is number && data.score >= 0 && data.score <= 100
+        && data.maxScore is number && data.maxScore > 0 && data.maxScore <= 100
+        && data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 300
+        && data.wrongCount is number && data.wrongCount >= 0 && data.wrongCount <= 300
+        && data.blankCount is number && data.blankCount >= 0 && data.blankCount <= 300
+        && data.answers is map
+        && data.manualOverrides is number && data.manualOverrides >= 0 && data.manualOverrides <= 300
+        && isOptionalBoundedString(data, 'imageDataUrl', 180000)
+        && data.scannedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'submissionId', 'examId', 'changedBy', 'changedByName', 'questionKey', 'oldValue', 'newValue', 'oldScore', 'newScore', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'submissionId', 'examId', 'changedBy', 'changedByName', 'questionKey', 'oldValue', 'newValue', 'oldScore', 'newScore', 'reason', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.submissionId)
+        && isValidId(data.examId)
+        && data.changedBy == request.auth.uid
+        && isBoundedString(data.changedByName, 1, 120)
+        && isBoundedString(data.questionKey, 1, 40)
+        && isBoundedString(data.oldValue, 0, 40)
+        && isBoundedString(data.newValue, 0, 40)
+        && data.oldScore is number && data.oldScore >= 0 && data.oldScore <= 100
+        && data.newScore is number && data.newScore >= 0 && data.newScore <= 100
+        && isOptionalBoundedString(data, 'reason', 300)
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- Startup Connection Sentinel ----------
+    // Allows unauthenticated single-document health ping for Firebase-First readiness gate.
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---------- Teacher Profiles (PII Isolated) ----------
+    match /teachers/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow create: if isVerified() && isValidId(uid) && request.auth.uid == uid
+        && isValidTeacher(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) && request.auth.uid == uid
+        && isValidTeacher(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'department', 'updatedAt']);
+    }
+
+    // ---------- Classes & Students Subcollection ----------
+    match /classes/{classId} {
+      allow get: if isSignedIn() && isValidId(classId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(classId)
+        && isValidClassRoom(incoming())
+        && incoming().id == classId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(classId)
+        && existing().ownerId == request.auth.uid
+        && isValidClassRoom(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'grade', 'schoolYear', 'studentCount', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(classId) && existing().ownerId == request.auth.uid;
+
+      match /students/{studentId} {
+        allow get: if isSignedIn() && isValidId(classId) && isValidId(studentId)
+          && get(/databases/$(database)/documents/classes/$(classId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isValidId(classId) && isValidId(studentId)
+          && isValidStudent(incoming())
+          && incoming().id == studentId
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/classes/$(classId)).data.ownerId == request.auth.uid;
+        allow update: if isVerified() && isValidId(classId) && isValidId(studentId)
+          && existing().ownerId == request.auth.uid
+          && isValidStudent(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['studentCode', 'orderIndex', 'sbd', 'fullName', 'dateOfBirth', 'room']);
+        allow delete: if isVerified() && isValidId(classId) && isValidId(studentId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // ---------- Exams, Questions & Variants ----------
+    match /exams/{examId} {
+      allow get: if isSignedIn() && isValidId(examId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(examId)
+        && isValidExam(incoming())
+        && incoming().id == examId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(examId)
+        && existing().ownerId == request.auth.uid
+        && isValidExam(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subject', 'grade', 'durationMinutes', 'schoolName', 'department',
+          'academicYear', 'examCodeLabel', 'variantCount', 'classId', 'status',
+          'mcCount', 'tfCount', 'saCount', 'mcPoint', 'tfPoint', 'saPoint', 'totalPoints', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(examId) && existing().ownerId == request.auth.uid;
+
+      match /questions/{questionId} {
+        allow get: if isSignedIn() && isValidId(examId) && isValidId(questionId)
+          && get(/databases/$(database)/documents/exams/$(examId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isValidId(examId) && isValidId(questionId)
+          && isValidQuestion(incoming())
+          && incoming().id == questionId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/exams/$(examId)).data.ownerId == request.auth.uid;
+        allow update: if isVerified() && isValidId(examId) && isValidId(questionId)
+          && existing().ownerId == request.auth.uid
+          && isValidQuestion(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'type', 'difficulty', 'stem', 'options', 'correctOption',
+            'tfStatements', 'shortAnswer', 'table', 'chart', 'imageUrl', 'explanation', 'points', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(examId) && isValidId(questionId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /variants/{variantCode} {
+        allow get: if isSignedIn() && isValidId(examId) && isValidId(variantCode)
+          && get(/databases/$(database)/documents/exams/$(examId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isValidId(examId) && isValidId(variantCode)
+          && isValidExamVariant(incoming())
+          && incoming().variantCode == variantCode
+          && incoming().examId == examId
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/exams/$(examId)).data.ownerId == request.auth.uid;
+        allow update: if isVerified() && isValidId(examId) && isValidId(variantCode)
+          && existing().ownerId == request.auth.uid
+          && isValidExamVariant(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().examId == existing().examId
+          && incoming().variantCode == existing().variantCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['templateId', 'questionOrder', 'optionOrders', 'answerKey']);
+        allow delete: if isVerified() && isValidId(examId) && isValidId(variantCode)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // ---------- Dynamic OMR Sheet Bank Templates ----------
+    match /omr_templates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(templateId)
+        && isValidOmrTemplate(incoming())
+        && incoming().id == templateId
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(templateId)
+        && existing().ownerId == request.auth.uid
+        && isValidOmrTemplate(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mcCount', 'tfCount', 'saCount', 'marginMm']);
+      allow delete: if isVerified() && isValidId(templateId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- Graded Submissions ----------
+    match /submissions/{submissionId} {
+      allow get: if isSignedIn() && isValidId(submissionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(submissionId)
+        && isValidSubmission(incoming())
+        && incoming().id == submissionId
+        && incoming().scannedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/exams/$(incoming().examId))
+        && get(/databases/$(database)/documents/exams/$(incoming().examId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified() && isValidId(submissionId)
+        && existing().ownerId == request.auth.uid
+        && isValidSubmission(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().examId == existing().examId
+        && incoming().scannedAt == existing().scannedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'classId', 'studentId', 'studentCode', 'studentSbd', 'studentName', 'className',
+          'score', 'correctCount', 'wrongCount', 'blankCount', 'answers', 'manualOverrides', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(submissionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---------- Append-Only Audit Logs ----------
+    match /audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/submissions/$(incoming().submissionId))
+        && get(/databases/$(database)/documents/submissions/$(incoming().submissionId)).data.ownerId == request.auth.uid;
+      // Audit logs are strictly immutable
+      allow update, delete: if false;
+    }
+  }
+}

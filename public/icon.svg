@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="108" fill="#0F2744"/>
+  <rect x="86" y="72" width="340" height="368" rx="22" fill="#FFFFFF"/>
+  <!-- 4 corner fiducial markers -->
+  <rect x="108" y="94" width="26" height="26" rx="4" fill="#0F2744"/>
+  <rect x="378" y="94" width="26" height="26" rx="4" fill="#0F2744"/>
+  <rect x="108" y="392" width="26" height="26" rx="4" fill="#0F2744"/>
+  <rect x="378" y="392" width="26" height="26" rx="4" fill="#0F2744"/>
+  <!-- Header bar -->
+  <rect x="150" y="102" width="212" height="14" rx="4" fill="#CBD5E1"/>
+  <rect x="150" y="148" width="212" height="24" rx="6" fill="#0F2744"/>
+  <!-- OMR bubble rows -->
+  <circle cx="174" cy="212" r="16" fill="#1D4ED8"/>
+  <circle cx="228" cy="212" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="282" cy="212" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="336" cy="212" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="174" cy="264" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="228" cy="264" r="16" fill="#16A34A"/>
+  <circle cx="282" cy="264" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="336" cy="264" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="174" cy="316" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="228" cy="316" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="282" cy="316" r="16" fill="#0F2744"/>
+  <circle cx="336" cy="316" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="174" cy="364" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="228" cy="364" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="282" cy="364" r="16" fill="none" stroke="#334155" stroke-width="5"/>
+  <circle cx="336" cy="364" r="16" fill="#1D4ED8"/>
+</svg>

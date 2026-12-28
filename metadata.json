@@ -1,0 +1,6 @@
+{
+  "name": "KhảoThí AI",
+  "description": "Hệ thống soạn đề thi đa phương tiện, sinh phiếu OMR động, xuất PDF in 2 mặt và chấm thi tự động tích hợp AI trên nền tảng Firebase.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
